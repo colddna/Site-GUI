@@ -1,0 +1,98 @@
+/*
+ * Design tokens: the single place to restyle Site GUI.
+ * Components use these variables instead of hard-coded values.
+ */
+:root {
+  /* Colour */
+  --color-bg: #f7f7f5;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f0f0ed;
+  --color-border: #e2e2dd;
+  --color-text: #1d1d1b;
+  --color-text-muted: #5f5f5a;
+  --color-accent: #1f5f8b;
+  --color-accent-strong: #174a6d;
+  --color-accent-soft: #e5eff6;
+  --color-on-accent: #ffffff;
+  --color-focus: #2b7bb9;
+  --color-notice-bg: #fff6e0;
+  --color-notice-border: #e8c46a;
+  --color-backdrop: rgb(20 20 18 / 40%);
+
+  /* Type */
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-reading: "Charter", "Iowan Old Style", "Source Serif Pro", Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-reading: 1.125rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.6rem;
+  --text-2xl: 2rem;
+  --leading-reading: 1.7;
+
+  /* Spacing (4px scale) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  /* Shape and depth */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 6%);
+  --shadow-lg: 0 12px 32px rgb(0 0 0 / 16%), 0 2px 6px rgb(0 0 0 / 8%);
+
+  /* Layout */
+  --header-height: 56px;
+  --sidebar-width: 288px;
+  --reading-width: 72ch;
+  --tutor-width: 380px;
+  --tutor-height: 520px;
+
+  /* Layers */
+  --z-sidebar: 20;
+  --z-header: 30;
+  --z-tutor: 40;
+  --z-skip-link: 50;
+
+  /* Motion */
+  --duration: 180ms;
+  --easing: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Breakpoint (for reference; CSS media queries can't read variables):
+     desktop layout starts at 1024px. Keep in sync with DESKTOP_QUERY in AppShell. */
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #161615;
+    --color-surface: #1e1e1c;
+    --color-surface-muted: #262624;
+    --color-border: #34342f;
+    --color-text: #ecece8;
+    --color-text-muted: #a7a7a0;
+    --color-accent: #7fb6dd;
+    --color-accent-strong: #a3cbe8;
+    --color-accent-soft: #23323d;
+    --color-on-accent: #0f1a22;
+    --color-focus: #8fc3ea;
+    --color-notice-bg: #2f2817;
+    --color-notice-border: #7a6428;
+    --color-backdrop: rgb(0 0 0 / 55%);
+    --shadow-lg: 0 12px 32px rgb(0 0 0 / 50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration: 0ms;
+  }
+}
