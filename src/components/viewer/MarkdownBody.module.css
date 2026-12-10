@@ -1,0 +1,90 @@
+.body > :first-child {
+  margin-top: 0;
+}
+
+.body p,
+.body ul,
+.body ol,
+.body blockquote {
+  margin: 0 0 var(--space-4);
+}
+
+.body ul,
+.body ol {
+  padding-left: var(--space-5);
+}
+
+.body li + li {
+  margin-top: var(--space-1);
+}
+
+.body blockquote {
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-notice-border);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--color-notice-bg);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+}
+
+.body blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.body code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: var(--color-surface-muted);
+}
+
+.body pre {
+  overflow-x: auto;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.body pre code {
+  padding: 0;
+  background: none;
+}
+
+.tableWrap {
+  overflow-x: auto;
+  margin: 0 0 var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.tableWrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.tableWrap th,
+.tableWrap td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tableWrap th {
+  background: var(--color-surface-muted);
+  font-weight: 600;
+}
+
+.tableWrap tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Respect column alignment from the Markdown (e.g. right-aligned numbers). */
+.tableWrap [align="right"],
+.tableWrap [style*="right"] {
+  text-align: right;
+}

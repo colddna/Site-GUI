@@ -1,0 +1,26 @@
+.body {
+  display: flex;
+  min-height: calc(100dvh - var(--header-height));
+  padding-top: var(--header-height);
+}
+
+.main {
+  flex: 1;
+  min-width: 0; /* let wide tables scroll instead of stretching the page */
+  outline: none;
+  transition: margin-left var(--duration) var(--easing);
+}
+
+.backdrop {
+  position: fixed;
+  inset: var(--header-height) 0 0 0;
+  z-index: calc(var(--z-sidebar) - 1);
+  background: var(--color-backdrop);
+}
+
+/* Desktop: the sidebar takes space beside the document. */
+@media (min-width: 1024px) {
+  .body[data-sidebar-open="true"] .main {
+    margin-left: var(--sidebar-width);
+  }
+}

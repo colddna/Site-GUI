@@ -1,0 +1,44 @@
+.root {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: var(--z-tutor);
+}
+
+.launcher {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  box-shadow: var(--shadow-lg);
+  cursor: pointer;
+  transition: transform var(--duration) var(--easing);
+}
+
+.launcher:hover {
+  transform: scale(1.05);
+  background: var(--color-accent-strong);
+}
+
+.dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius-full);
+  background: var(--color-on-accent);
+}
+
+@media (max-width: 640px) {
+  .root {
+    right: var(--space-4);
+    bottom: var(--space-4);
+  }
+}

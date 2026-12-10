@@ -1,0 +1,31 @@
+.article {
+  max-width: var(--reading-width);
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-5) calc(var(--space-8) * 2);
+  font-family: var(--font-reading);
+  font-size: var(--text-reading);
+  line-height: var(--leading-reading);
+}
+
+.eyebrow {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.title {
+  margin: 0 0 var(--space-5);
+  font-size: var(--text-2xl);
+  line-height: 1.2;
+}
+
+@media (max-width: 640px) {
+  .article {
+    padding: var(--space-5) var(--space-4) calc(var(--space-8) * 2);
+    font-size: var(--text-md);
+  }
+}
