@@ -142,6 +142,11 @@ export async function listFolders(): Promise<DocFolder[]> {
     }));
 }
 
+// Every document with its full text, for search (lib/search.ts).
+export async function listDocs(): Promise<Doc[]> {
+  return readAll();
+}
+
 // One document, for the reader page. Returns null if the slug doesn't exist.
 export async function getDoc(slug: string): Promise<Doc | null> {
   return (await readAll()).find((d) => d.slug === slug) ?? null;

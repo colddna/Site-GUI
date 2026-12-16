@@ -14,7 +14,9 @@ import { listFolders } from "@/lib/content";
 import { getCurrentUser } from "@/lib/user";
 import { SIDEBAR_COOKIE, SidebarProvider } from "@/components/sidebar/SidebarProvider";
 import { Sidebar } from "@/components/sidebar/Sidebar";
-import { DocTree } from "@/components/sidebar/DocTree";
+import { SidebarNav } from "@/components/sidebar/SidebarNav";
+import { SearchProvider } from "@/components/sidebar/SearchProvider";
+import { SearchBox } from "@/components/sidebar/SearchBox";
 import { UserCard } from "@/components/sidebar/UserCard";
 import { MainArea } from "@/components/MainArea";
 
@@ -43,8 +45,20 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           list and the main area each scroll on their own instead. */}
       <body className="flex h-full overflow-hidden">
         <SidebarProvider initialOpen={sidebarOpen}>
-          <Sidebar title="Site GUI" nav={<DocTree folders={folders} />} footer={<UserCard user={user} />} />
-          <MainArea>{children}</MainArea>
+          <SearchProvider>
+            {/* Bottom of the sidebar: the search box, then the user under it. */}
+            <Sidebar
+              title="Site GUI"
+              nav={<SidebarNav folders={folders} />}
+              footer={
+                <>
+                  <SearchBox />
+                  <UserCard user={user} />
+                </>
+              }
+            />
+            <MainArea>{children}</MainArea>
+          </SearchProvider>
         </SidebarProvider>
       </body>
     </html>

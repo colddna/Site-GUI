@@ -231,6 +231,10 @@ The shell is the frame every page sits in: a fixed sidebar on the left and the p
 | 11 | Outline | `lib/outline.ts` | Splits a PDF into parts using its own table of contents: every "TITLE ..... 23" line is a heading, and each part's text runs to the next heading. "24.1"-style headings go inside the article above them. |
 | 12 | Part page | `app/doc/[slug]/[section]/page.tsx` | Shows one part, e.g. `/doc/csea-agreement-2024-2027/24-1` shows only section 24.1. An article page shows all its sections. Has a breadcrumb at the top and Previous / Next links at the bottom. |
 | 13 | Paragraphs | `components/reader/SectionText.tsx` | Joins the PDF's printed lines back into paragraphs and indents list items. |
+| 14 | Search | `lib/search.ts`, `lib/search-words.ts`, `app/api/search/route.ts` | Searches every article, section and document for all the typed words (each matching the start of a word), titles first. Served at `/api/search?q=`. Phase 2 swaps the in-memory scan for SQLite FTS5. |
+| 15 | Search state | `components/sidebar/SearchProvider.tsx` | Shares the query and results between the box and the list. Waits 200 ms after typing stops, and cancels out-of-date requests. |
+| 16 | Search box | `components/sidebar/SearchBox.tsx` | At the bottom of the sidebar, above the user. × or Esc clears it; Ctrl+K jumps to it. |
+| 17 | Results list | `components/sidebar/SearchResults.tsx`, `SidebarNav.tsx` | Replaces the tree while searching: heading, document and a snippet for each match, with the words highlighted. The tree comes back as it was when the search is cleared. |
 
 - Done when: the sidebar stays fixed while the document scrolls, the list scrolls on its own, hide/show works and is remembered after a reload, and the username shows bottom-left.
 - Done when: each article of the CSEA agreement has its own sidebar link, articles with sections (22, 24) open to show them, and clicking a section shows only that section's text.
