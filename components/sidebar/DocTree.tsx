@@ -3,15 +3,16 @@
 // The list in the middle of the sidebar. It's a tree that can nest as deep
 // as the document goes:
 //
-//   ▾ AGREEMENTS                         folder (just folds open/shut)
-//     ▾ CSEA Agreement 2024-2027         document (link to its contents page)
-//         Article 1 – Term of Agreement  article (link)
-//       ▾ Article 24 – Prof. Development article with sections (link + arrow)
-//           24.1 Professional Development  section (link)
-//           24.2 Enrollment in College...  section (link)
+//   ▾ CSEA Agreement 2024-2027         document at the top level (link to its contents page)
+//       Article 1 – Term of Agreement  article (link)
+//     ▾ Article 24 – Prof. Development article with sections (link + arrow)
+//         24.1 Professional Development  section (link)
+//         24.2 Enrollment in College...  section (link)
+//   ▾ GETTING STARTED                  folder (just folds open/shut)
+//       Welcome                        document inside a folder
 //
 // Rules for what's open:
-//  - Folders start open.
+//  - Folders and top-level documents start open.
 //  - Anything that contains the page you're on opens by itself, so after
 //    clicking 24.1 you can see where you are.
 //  - Clicking a link that has children opens it. The arrow opens or shuts it
@@ -46,19 +47,30 @@ function buildTree(folders: DocFolder[]): TreeNode[] {
       children: parts(slug, n.children),
     }));
 
-  return folders.map((folder) => ({
-    key: `folder:${folder.name}`,
-    kind: "folder",
-    label: folder.name,
-    defaultOpen: true,
-    children: folder.docs.map((doc) => ({
-      key: doc.slug,
-      href: `/doc/${doc.slug}`,
-      kind: "doc",
-      label: doc.title,
-      children: doc.outline ? parts(doc.slug, doc.outline) : [],
-    })),
-  }));
+  const docNode = (doc: DocFolder["docs"][number], topLevel: boolean): TreeNode => ({
+    key: doc.slug,
+    href: `/doc/${doc.slug}`,
+    kind: "doc",
+    label: doc.title,
+    // A top-level document is a main item: it starts open, showing its articles.
+    defaultOpen: topLevel,
+    children: doc.outline ? parts(doc.slug, doc.outline) : [],
+  });
+
+  return folders.flatMap((folder): TreeNode[] =>
+    // Files directly in content/ (folder "") go at the top, with no folder row.
+    folder.name === ""
+      ? folder.docs.map((doc) => docNode(doc, true))
+      : [
+          {
+            key: `folder:${folder.name}`,
+            kind: "folder",
+            label: folder.name,
+            defaultOpen: true,
+            children: folder.docs.map((doc) => docNode(doc, false)),
+          },
+        ],
+  );
 }
 
 function containsPath(node: TreeNode, pathname: string): boolean {

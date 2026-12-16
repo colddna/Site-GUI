@@ -1,8 +1,11 @@
 // Reads documents straight from the content/ folder on disk.
 //
 // content/
-//   Getting Started/welcome.md              -> folder "Getting Started", slug "welcome"
-//   Agreements/CSEA Agreement 2024-2027.pdf -> folder "Agreements", slug "csea-agreement-2024-2027"
+//   CSEA Agreement 2024-2027.pdf  -> no folder (top level), slug "csea-agreement-2024-2027"
+//   Getting Started/welcome.md    -> folder "Getting Started", slug "welcome"
+//
+// A file directly in content/ has folder "" and shows at the top level of the
+// sidebar. A file in a subfolder shows under that folder's name.
 //
 // Supported files: .md and .txt (read as text) and .pdf (text pulled out page
 // by page with unpdf). This runs on the server only (it uses Node's fs).
@@ -21,7 +24,7 @@ export type DocType = "md" | "txt" | "pdf";
 export type DocSummary = {
   slug: string; // used in the URL: /doc/[slug]
   title: string; // shown in the sidebar
-  folder: string; // the sidebar group it sits under
+  folder: string; // the sidebar group it sits under; "" for the top level
   type: DocType;
   // The document's parts (articles and their sections) for the sidebar, or
   // null if it has no table of contents to split it by.
@@ -99,17 +102,21 @@ async function readFileAsDoc(folder: string, file: string, type: DocType): Promi
 }
 
 async function readAll(): Promise<Doc[]> {
-  let folders: string[];
+  let entries;
   try {
-    folders = (await fs.readdir(CONTENT_DIR, { withFileTypes: true }))
-      .filter((d) => d.isDirectory())
-      .map((d) => d.name);
+    entries = await fs.readdir(CONTENT_DIR, { withFileTypes: true });
   } catch {
     return []; // no content/ folder yet
   }
 
   const jobs: Promise<Doc>[] = [];
-  for (const folder of folders) {
+  // Files directly in content/: top level, no folder.
+  for (const e of entries) {
+    const type = e.isFile() ? typeOf(e.name) : null;
+    if (type) jobs.push(readFileAsDoc("", e.name, type));
+  }
+  // Files one folder down.
+  for (const folder of entries.filter((e) => e.isDirectory()).map((e) => e.name)) {
     for (const file of await fs.readdir(path.join(CONTENT_DIR, folder))) {
       const type = typeOf(file);
       if (type) jobs.push(readFileAsDoc(folder, file, type));
@@ -119,6 +126,8 @@ async function readAll(): Promise<Doc[]> {
 }
 
 // Everything the sidebar needs: folders in A-Z order, each with its documents.
+// The top-level group (name "") sorts first, so those documents sit above the
+// folders.
 export async function listFolders(): Promise<DocFolder[]> {
   const byFolder = new Map<string, DocSummary[]>();
   for (const { slug, title, folder, type, outline } of await readAll()) {

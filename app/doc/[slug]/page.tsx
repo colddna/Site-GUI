@@ -17,11 +17,15 @@ export default async function DocPage({ params }: PageProps<"/doc/[slug]">) {
   const doc = await getDoc(slug);
   if (!doc) notFound(); // shows the 404 page for a slug that doesn't exist
 
+  // The small line above the title, e.g. "Getting Started" or "PDF · 46 pages".
+  // Empty parts (no folder for a top-level file) are left out.
+  const about = [doc.folder, doc.type === "pdf" && `PDF · ${doc.pages.length} pages`].filter(Boolean).join(" · ");
+
   if (doc.sections) {
     return (
       <article className="mx-auto max-w-3xl px-8 pb-16">
         <p className="text-sm text-zinc-500">
-          {doc.folder} · PDF · {doc.pages.length} pages
+          {about}
         </p>
         <h1 className="mt-1 text-3xl font-semibold">{doc.title}</h1>
         <h2 className="mt-8 text-sm font-semibold uppercase tracking-wide text-zinc-500">Contents</h2>
@@ -59,8 +63,7 @@ export default async function DocPage({ params }: PageProps<"/doc/[slug]">) {
   return (
     <article className="mx-auto max-w-3xl px-8 pb-16">
       <p className="text-sm text-zinc-500">
-        {doc.folder}
-        {doc.type === "pdf" && ` · PDF · ${pages.length} pages`}
+        {about}
       </p>
       <h1 className="mt-1 text-3xl font-semibold">{doc.title}</h1>
 
