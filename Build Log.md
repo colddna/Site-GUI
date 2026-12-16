@@ -222,14 +222,18 @@ The shell is the frame every page sits in: a fixed sidebar on the left and the p
 | 2 | Content reader | `lib/content.ts` | Reads `.md`, `.txt` and `.pdf` files from `content/<folder>/` and groups them by folder. PDF text is pulled out page by page with `unpdf` and kept in memory until the file changes. Phase 2 swaps this for SQLite with the same function names. |
 | 3 | Sidebar state | `components/sidebar/SidebarProvider.tsx` | Holds "open or hidden," shares it through React context, saves it in a cookie and adds the Ctrl+B shortcut. |
 | 4 | Hide/show button | `components/sidebar/SidebarToggle.tsx` | One button, used in the sidebar header (hide) and in the main area's top bar (show). |
-| 5 | Document list | `components/sidebar/DocTree.tsx` | Folders that fold open and shut, with the current document highlighted. |
+| 5 | Document list | `components/sidebar/DocTree.tsx` | A tree: folder → document → article → section. Clicking an article opens it and shows its sections below it; the arrow opens or shuts it without leaving the page. Whatever contains the current page opens by itself. |
 | 6 | User card | `components/sidebar/UserCard.tsx` | Avatar initials and name, pinned to the bottom-left. |
 | 7 | Sidebar frame | `components/sidebar/Sidebar.tsx` | Header, scrolling list and footer stacked in a full-height column. Only the list scrolls. Slides to zero width when hidden. |
 | 8 | Main area | `components/MainArea.tsx` | Everything right of the sidebar, with its own scroll. |
 | 9 | Layout | `app/layout.tsx` | Joins the pieces and stays mounted between pages, so the sidebar never reloads. |
-| 10 | Pages | `app/page.tsx`, `app/doc/[slug]/page.tsx`, `loading.tsx` | Home page, the reader for one document (plain text for now, PDFs split into labeled pages), and a placeholder shown while a document loads. |
+| 10 | Pages | `app/page.tsx`, `app/doc/[slug]/page.tsx`, `loading.tsx` | Home page, the reader's front page for one document (a contents list for a split PDF, the full text otherwise), and a placeholder shown while a document loads. |
+| 11 | Outline | `lib/outline.ts` | Splits a PDF into parts using its own table of contents: every "TITLE ..... 23" line is a heading, and each part's text runs to the next heading. "24.1"-style headings go inside the article above them. |
+| 12 | Part page | `app/doc/[slug]/[section]/page.tsx` | Shows one part, e.g. `/doc/csea-agreement-2024-2027/24-1` shows only section 24.1. An article page shows all its sections. Has a breadcrumb at the top and Previous / Next links at the bottom. |
+| 13 | Paragraphs | `components/reader/SectionText.tsx` | Joins the PDF's printed lines back into paragraphs and indents list items. |
 
 - Done when: the sidebar stays fixed while the document scrolls, the list scrolls on its own, hide/show works and is remembered after a reload, and the username shows bottom-left.
+- Done when: each article of the CSEA agreement has its own sidebar link, articles with sections (22, 24) open to show them, and clicking a section shows only that section's text.
 
 ## Risks and open decisions
 

@@ -12,6 +12,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { extractText, getDocumentProxy } from "unpdf";
+import { buildOutline, toNodes, type OutlineNode, type Section } from "./outline";
 
 const CONTENT_DIR = path.join(process.cwd(), "content");
 
@@ -22,6 +23,9 @@ export type DocSummary = {
   title: string; // shown in the sidebar
   folder: string; // the sidebar group it sits under
   type: DocType;
+  // The document's parts (articles and their sections) for the sidebar, or
+  // null if it has no table of contents to split it by.
+  outline: OutlineNode[] | null;
 };
 
 export type DocFolder = {
@@ -33,6 +37,8 @@ export type Doc = DocSummary & {
   // The document's text, one entry per page. Markdown and text files are a
   // single page; a PDF has one entry per printed page.
   pages: string[];
+  // The same parts with their text, for the reader. See lib/outline.ts.
+  sections: Section[] | null;
 };
 
 function typeOf(fileName: string): DocType | null {
@@ -77,7 +83,17 @@ async function readFileAsDoc(folder: string, file: string, type: DocType): Promi
   if (hit && hit.mtimeMs === mtimeMs) return hit.doc;
 
   const pages = await readPages(filePath, type);
-  const doc: Doc = { slug: slugOf(file), title: titleOf(file, type, pages[0] ?? ""), folder, type, pages };
+  // Only PDFs are split for now; Markdown files are short single pages.
+  const sections = type === "pdf" ? buildOutline(pages) : null;
+  const doc: Doc = {
+    slug: slugOf(file),
+    title: titleOf(file, type, pages[0] ?? ""),
+    folder,
+    type,
+    pages,
+    sections,
+    outline: sections && toNodes(sections),
+  };
   cache.set(filePath, { mtimeMs, doc });
   return doc;
 }
@@ -105,9 +121,9 @@ async function readAll(): Promise<Doc[]> {
 // Everything the sidebar needs: folders in A-Z order, each with its documents.
 export async function listFolders(): Promise<DocFolder[]> {
   const byFolder = new Map<string, DocSummary[]>();
-  for (const { slug, title, folder, type } of await readAll()) {
+  for (const { slug, title, folder, type, outline } of await readAll()) {
     if (!byFolder.has(folder)) byFolder.set(folder, []);
-    byFolder.get(folder)!.push({ slug, title, folder, type });
+    byFolder.get(folder)!.push({ slug, title, folder, type, outline });
   }
   return [...byFolder.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
