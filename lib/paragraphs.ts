@@ -109,7 +109,13 @@ function toTable(rows: string[][]): TableBlock {
   const restHaveNumbers = rest.some((r) => r.some(isNum));
   const isHeader =
     first[0] === "" || (!isNum(first[0]) && restStartWithNumbers) || (!first.some(isNum) && restHaveNumbers);
-  return isHeader ? { kind: "table", header: first, rows: rest } : { kind: "table", header: null, rows };
+  if (!isHeader) return { kind: "table", header: null, rows };
+
+  // A blank top-left corner over a column of questions (each row label ends
+  // in "?" or ":", like Exhibit C's) is labeled "Question".
+  const header = [...first];
+  if (header[0] === "" && rest.every((r) => /[?:]$/.test(r[0]))) header[0] = "Question";
+  return { kind: "table", header, rows: rest };
 }
 
 function joinContinuations(rows: string[][]): string[][] {
