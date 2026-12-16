@@ -212,6 +212,25 @@ Build in six phases. Each one ends with something you can click and test, so the
 6. **Polish.** Buddy avatar and animation, keyboard shortcut to open it, dark mode, loading states, and a file watcher that re-ingests changed documents.
    - Done when: you'd hand it to someone else to use.
 
+### Phase 1a: App shell (done)
+
+The shell is the frame every page sits in: a fixed sidebar on the left and the page on the right. It's built from small pieces, each with one job.
+
+| # | Piece | File | What it does |
+| --- | --- | --- | --- |
+| 1 | Current user | `lib/user.ts` | Returns the signed-in user's name and initials. For now the name comes from `SITE_USER` in `.env.local`; real login replaces only this file. |
+| 2 | Content reader | `lib/content.ts` | Reads `.md`, `.txt` and `.pdf` files from `content/<folder>/` and groups them by folder. PDF text is pulled out page by page with `unpdf` and kept in memory until the file changes. Phase 2 swaps this for SQLite with the same function names. |
+| 3 | Sidebar state | `components/sidebar/SidebarProvider.tsx` | Holds "open or hidden," shares it through React context, saves it in a cookie and adds the Ctrl+B shortcut. |
+| 4 | Hide/show button | `components/sidebar/SidebarToggle.tsx` | One button, used in the sidebar header (hide) and in the main area's top bar (show). |
+| 5 | Document list | `components/sidebar/DocTree.tsx` | Folders that fold open and shut, with the current document highlighted. |
+| 6 | User card | `components/sidebar/UserCard.tsx` | Avatar initials and name, pinned to the bottom-left. |
+| 7 | Sidebar frame | `components/sidebar/Sidebar.tsx` | Header, scrolling list and footer stacked in a full-height column. Only the list scrolls. Slides to zero width when hidden. |
+| 8 | Main area | `components/MainArea.tsx` | Everything right of the sidebar, with its own scroll. |
+| 9 | Layout | `app/layout.tsx` | Joins the pieces and stays mounted between pages, so the sidebar never reloads. |
+| 10 | Pages | `app/page.tsx`, `app/doc/[slug]/page.tsx`, `loading.tsx` | Home page, the reader for one document (plain text for now, PDFs split into labeled pages), and a placeholder shown while a document loads. |
+
+- Done when: the sidebar stays fixed while the document scrolls, the list scrolls on its own, hide/show works and is remembered after a reload, and the username shows bottom-left.
+
 ## Risks and open decisions
 
 | Item | Why it matters | Plan |
@@ -224,7 +243,7 @@ Build in six phases. Each one ends with something you can click and test, so the
 
 **Decisions for you:**
 
-- [ ] Which document types come first: Markdown, HTML, PDF?
+- [x] Which document types come first: PDF (the CSEA agreement), plus Markdown and text.
 - [ ] One shared chat, or a separate chat per document?
 - [ ] What the buddy looks like and what it's called.
 - [ ] Which chat model to start with, based on your machine's RAM and GPU.

@@ -1,0 +1,123 @@
+// Reads documents straight from the content/ folder on disk.
+//
+// content/
+//   Getting Started/welcome.md              -> folder "Getting Started", slug "welcome"
+//   Agreements/CSEA Agreement 2024-2027.pdf -> folder "Agreements", slug "csea-agreement-2024-2027"
+//
+// Supported files: .md and .txt (read as text) and .pdf (text pulled out page
+// by page with unpdf). This runs on the server only (it uses Node's fs).
+// Phase 2 of the build plan replaces it with SQLite, but the functions below
+// keep the same shape, so the sidebar and reader won't need to change.
+
+import fs from "node:fs/promises";
+import path from "node:path";
+import { extractText, getDocumentProxy } from "unpdf";
+
+const CONTENT_DIR = path.join(process.cwd(), "content");
+
+export type DocType = "md" | "txt" | "pdf";
+
+export type DocSummary = {
+  slug: string; // used in the URL: /doc/[slug]
+  title: string; // shown in the sidebar
+  folder: string; // the sidebar group it sits under
+  type: DocType;
+};
+
+export type DocFolder = {
+  name: string;
+  docs: DocSummary[];
+};
+
+export type Doc = DocSummary & {
+  // The document's text, one entry per page. Markdown and text files are a
+  // single page; a PDF has one entry per printed page.
+  pages: string[];
+};
+
+function typeOf(fileName: string): DocType | null {
+  const ext = path.extname(fileName).toLowerCase().slice(1);
+  return ext === "md" || ext === "txt" || ext === "pdf" ? ext : null;
+}
+
+function slugOf(fileName: string): string {
+  return path
+    .parse(fileName)
+    .name.toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+}
+
+// Markdown: the first "# Heading" line. Everything else (including PDFs,
+// whose built-in titles are often leftovers from the program that made them):
+// the file name.
+function titleOf(fileName: string, type: DocType, firstPage: string): string {
+  const heading = type === "md" ? firstPage.match(/^#\s+(.+)$/m) : null;
+  return heading ? heading[1].trim() : path.parse(fileName).name;
+}
+
+async function readPages(filePath: string, type: DocType): Promise<string[]> {
+  if (type !== "pdf") return [await fs.readFile(filePath, "utf8")];
+  const data = new Uint8Array(await fs.readFile(filePath));
+  // verbosity 0 hides harmless font warnings pdf.js prints to the console.
+  const pdf = await getDocumentProxy(data, { verbosity: 0 });
+  const { text } = await extractText(pdf, { mergePages: false });
+  return text;
+}
+
+// Pulling text out of a 46-page PDF takes a moment, and the sidebar asks for
+// the list on every page load. So each file's result is kept in memory and
+// reused until the file's modified time changes.
+const cache = new Map<string, { mtimeMs: number; doc: Doc }>();
+
+async function readFileAsDoc(folder: string, file: string, type: DocType): Promise<Doc> {
+  const filePath = path.join(CONTENT_DIR, folder, file);
+  const { mtimeMs } = await fs.stat(filePath);
+  const hit = cache.get(filePath);
+  if (hit && hit.mtimeMs === mtimeMs) return hit.doc;
+
+  const pages = await readPages(filePath, type);
+  const doc: Doc = { slug: slugOf(file), title: titleOf(file, type, pages[0] ?? ""), folder, type, pages };
+  cache.set(filePath, { mtimeMs, doc });
+  return doc;
+}
+
+async function readAll(): Promise<Doc[]> {
+  let folders: string[];
+  try {
+    folders = (await fs.readdir(CONTENT_DIR, { withFileTypes: true }))
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name);
+  } catch {
+    return []; // no content/ folder yet
+  }
+
+  const jobs: Promise<Doc>[] = [];
+  for (const folder of folders) {
+    for (const file of await fs.readdir(path.join(CONTENT_DIR, folder))) {
+      const type = typeOf(file);
+      if (type) jobs.push(readFileAsDoc(folder, file, type));
+    }
+  }
+  return Promise.all(jobs);
+}
+
+// Everything the sidebar needs: folders in A-Z order, each with its documents.
+export async function listFolders(): Promise<DocFolder[]> {
+  const byFolder = new Map<string, DocSummary[]>();
+  for (const { slug, title, folder, type } of await readAll()) {
+    if (!byFolder.has(folder)) byFolder.set(folder, []);
+    byFolder.get(folder)!.push({ slug, title, folder, type });
+  }
+  return [...byFolder.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, docs]) => ({
+      name,
+      docs: docs.sort((a, b) => a.title.localeCompare(b.title)),
+    }));
+}
+
+// One document, for the reader page. Returns null if the slug doesn't exist.
+export async function getDoc(slug: string): Promise<Doc | null> {
+  return (await readAll()).find((d) => d.slug === slug) ?? null;
+}
