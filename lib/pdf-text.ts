@@ -1,17 +1,21 @@
 // Pulls the text out of a PDF page by page.
 //
-// There are two ways to read a page, and each is right for different pages:
+// There are three ways to read a page, and each is right for different pages:
 //
-//  A. File order: the order the PDF stores its text in. Good for ordinary
-//     pages, and for grids of wrapped text like Exhibit C, which the PDF
-//     stores one cell at a time so each answer reads as a whole.
+//  A. File order: the order the PDF stores its text in. Right for ordinary
+//     pages of paragraphs.
 //  B. Position order: by where the text sits on the paper, keeping table
-//     columns apart. Needed for tables. In file order, each salary schedule's
-//     title came out AFTER its table, and the "Position / Range" table came
-//     out as a column of numbers followed by a separate list of names.
+//     columns apart. Needed for tables of short cells. In file order, each
+//     salary schedule's title came out AFTER its table, and the "Position /
+//     Range" table came out as a column of numbers followed by a separate list
+//     of names.
+//  C. Text grid: for tables whose cells hold sentences that wrap over several
+//     lines, like the question-and-answer grid in Exhibit C. Read line by line,
+//     its four columns would be mixed together, so each cell's lines are
+//     gathered back into whole sentences instead. See "Text grids" below.
 //
-// Each page uses position order only if that gives clean tables (see
-// hasCleanTables in lib/paragraphs.ts); otherwise file order, as before.
+// Each page uses B if that gives clean tables (hasCleanTables in
+// lib/paragraphs.ts), else C if the page is a text grid, else A.
 //
 // How position order works:
 //
@@ -118,9 +122,9 @@ function stackColumnLabels(lines: Line[]): (string | null)[] {
   return out;
 }
 
-function positionOrder(pieces: Piece[]): string {
-  // 1 + 2. Group pieces into lines by height on the page, top to bottom,
-  // each line's pieces left to right.
+// 1 + 2. Group pieces into lines by height on the page, top to bottom, each
+// line's pieces left to right.
+function toLines(pieces: Piece[]): Line[] {
   const lines: Line[] = [];
   for (const p of [...pieces].sort((a, b) => b.y - a.y)) {
     const line = lines.find((l) => Math.abs(l.y - p.y) <= LINE_TOLERANCE);
@@ -129,14 +133,136 @@ function positionOrder(pieces: Piece[]): string {
   }
   lines.sort((a, b) => b.y - a.y);
   for (const line of lines) line.pieces.sort((a, b) => a.x - b.x);
+  return lines;
+}
 
-  // 3 + 4 + 5. Lines to text, with stacked column labels.
-  const text = stackColumnLabels(lines).filter((t): t is string => Boolean(t));
-
-  // 6. Page number from the bottom to the top.
+// 6. Page number from the bottom to the top.
+function pageNumberFirst(text: string[]): string {
   const last = text[text.length - 1];
   if (last && /^\d+$/.test(last)) text.unshift(text.pop()!);
   return text.join("\n");
+}
+
+function positionOrder(lines: Line[]): string {
+  // 3 + 4 + 5. Lines to text, with stacked column labels.
+  return pageNumberFirst(stackColumnLabels(lines).filter((t): t is string => Boolean(t)));
+}
+
+// --- Text grids (way C) ----------------------------------------------------
+//
+// Exhibit C is a grid: a question in the first column, then an answer for
+// each of three kinds of leave. Every cell wraps over several lines:
+//
+//   I am eligible if:   I have a pregnancy-       I have a new child (via   ...
+//                       related disability and my birth, adoption, or ...
+//
+// 1. Find the columns: x positions where text starts on at least
+//    MIN_COLUMN_LINES lines. Needs 3 or more columns, and some line in a cell
+//    starting with a lowercase letter (a sign that sentences wrap in cells).
+// 2. The grid runs from the first line with text in two or more columns (the
+//    column headings; a title above the grid is one piece of text, so it's
+//    left out) to the last line with text in any column.
+// 3. Each piece of text goes to the column it starts in: the last column
+//    starting at or before it. This is done piece by piece, not by gaps,
+//    because a sentence that fills its column can end only a few points
+//    before the next column starts.
+// 4. Rows: a new row starts where a new question starts in the first column:
+//    after a line with nothing there, or after a question that ended with "?"
+//    or ":" (questions sometimes follow each other with no gap).
+// 5. Lines before the first question form a row with an empty first cell:
+//    on the first page that's the column headings, and on later pages it's
+//    the rest of a row cut off by the page break. lib/paragraphs.ts uses the
+//    first as the header and joins the second to the row above it.
+// 6. Each cell's lines are joined into one: with a space, or with nothing
+//    after a hyphen at the end of a line ("pregnancy-" + "related"). Each row
+//    is written as one line, cells separated by tabs, like any other table.
+
+const COLUMN_SNAP = 6; // points; text starting this close to a column is in it
+const MIN_COLUMN_LINES = 6;
+const MIN_GRID_COLUMNS = 3;
+
+function joinCellLines(parts: string[]): string {
+  return parts.reduce((out, part) => {
+    if (!out) return part;
+    if (/\p{L}-$/u.test(out)) return out + part; // "pregnancy-" + "related"
+    return out + " " + part;
+  }, "");
+}
+
+function textGrid(allLines: Line[]): string | null {
+  // The printed page number at the bottom sits under a column; set it aside
+  // so it isn't read as part of an answer. It's put back first, as usual.
+  const bottom = allLines[allLines.length - 1];
+  const pageNumber = bottom && /^\d+$/.test(lineToText(bottom)) ? lineToText(bottom) : null;
+  const lines = pageNumber ? allLines.slice(0, -1) : allLines;
+
+  // 1. Columns.
+  const starts: { x: number; lines: number }[] = [];
+  for (const line of lines) {
+    const cells = cellsOf(line);
+    if (cells.length < 2) continue;
+    for (const c of cells) {
+      const col = starts.find((s) => Math.abs(s.x - c.x0) <= COLUMN_SNAP);
+      if (col) col.lines++;
+      else starts.push({ x: c.x0, lines: 1 });
+    }
+  }
+  const columns = starts
+    .filter((s) => s.lines >= MIN_COLUMN_LINES)
+    .map((s) => s.x)
+    .sort((a, b) => a - b);
+  if (columns.length < MIN_GRID_COLUMNS) return null;
+
+  // 3. Each line as one list of text pieces per column.
+  const columnOf = (x: number) => {
+    let col = -1;
+    columns.forEach((c, k) => {
+      if (c - COLUMN_SNAP <= x) col = k;
+    });
+    return col;
+  };
+  const grid = lines.map((line) => {
+    const cols: string[][] = columns.map(() => []);
+    let outside = false; // text left of the first column
+    for (const p of line.pieces) {
+      const text = p.text.trim();
+      if (!text) continue;
+      const col = columnOf(p.x);
+      if (col === -1) outside = true;
+      else cols[col].push(text);
+    }
+    return { cols: cols.map((parts) => parts.join(" ")), outside };
+  });
+  const used = (g: (typeof grid)[number]) => g.cols.filter(Boolean).length;
+  const wraps = grid.some((g) => g.cols.slice(1).some((t) => /^\p{Ll}/u.test(t)));
+  if (!wraps) return null;
+
+  // 2. Where the grid starts and ends.
+  const first = grid.findIndex((g) => used(g) >= 2);
+  let last = -1;
+  grid.forEach((g, i) => {
+    if (used(g) > 0 && !g.outside) last = i;
+  });
+  if (first === -1 || last < first) return null;
+
+  // 4 + 5. Rows of cells, each cell a list of its lines.
+  const rows: string[][][] = [];
+  let prevHadQuestion = false;
+  for (const g of grid.slice(first, last + 1)) {
+    const hasQuestion = g.cols[0] !== "";
+    const row = rows[rows.length - 1];
+    const questionEnded = row ? /[?:]$/.test(row[0][row[0].length - 1] ?? "") : false;
+    if (!row || (hasQuestion && (!prevHadQuestion || questionEnded))) rows.push(columns.map(() => []));
+    const current = rows[rows.length - 1];
+    g.cols.forEach((text, c) => text && current[c].push(text));
+    prevHadQuestion = hasQuestion;
+  }
+
+  // 6. One line per row.
+  const before = lines.slice(0, first).map(lineToText);
+  const table = rows.map((row) => row.map(joinCellLines).join("\t"));
+  const after = lines.slice(last + 1).map(lineToText);
+  return [pageNumber ?? "", ...before, ...table, ...after].filter((t) => t !== "").join("\n");
 }
 
 export async function extractPdfPages(data: Uint8Array): Promise<string[]> {
@@ -152,8 +278,9 @@ export async function extractPdfPages(data: Uint8Array): Promise<string[]> {
       if (!("str" in item) || item.str === "") continue;
       pieces.push({ x: item.transform[4], y: item.transform[5], width: item.width, text: item.str });
     }
-    const byPosition = positionOrder(pieces);
-    pages.push(hasCleanTables(byPosition) ? byPosition : fileOrder[n - 1]);
+    const lines = toLines(pieces);
+    const byPosition = positionOrder(lines);
+    pages.push(hasCleanTables(byPosition) ? byPosition : (textGrid(lines) ?? fileOrder[n - 1]));
   }
   return pages;
 }

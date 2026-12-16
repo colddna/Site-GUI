@@ -89,7 +89,12 @@ function looksLikeHeading(p: string): boolean {
 //  - its first cell is a word while the other rows start with numbers
 //    ("Range" over 11, 12, 13...), or
 //  - none of its cells are numbers while the other rows have some
-//    ("Position | Range" over "Athletic Trainer | 1").
+//    ("Position | Range" over "Athletic Trainer | 1"), or
+//  - its first cell is empty, the usual blank top-left corner above a column
+//    of row labels (Exhibit C's "PDL | CFRA | FMLA" over its questions).
+//
+// A later row whose first cell is empty is the rest of the row above it, cut
+// off by a page break (Exhibit C), so its cells are added to that row.
 
 const MIN_TABLE_ROWS = 3;
 const NUMBER = /^[$]?[\d,.]+%?$|^\d+\s*[-–]\s*\d+$/; // 3057, $78,579, 17.65, 50%, 0-5
@@ -102,8 +107,19 @@ function toTable(rows: string[][]): TableBlock {
   const [first, ...rest] = rows;
   const restStartWithNumbers = rest.every((r) => isNum(r[0]));
   const restHaveNumbers = rest.some((r) => r.some(isNum));
-  const isHeader = (!isNum(first[0]) && restStartWithNumbers) || (!first.some(isNum) && restHaveNumbers);
+  const isHeader =
+    first[0] === "" || (!isNum(first[0]) && restStartWithNumbers) || (!first.some(isNum) && restHaveNumbers);
   return isHeader ? { kind: "table", header: first, rows: rest } : { kind: "table", header: null, rows };
+}
+
+function joinContinuations(rows: string[][]): string[][] {
+  const out: string[][] = [];
+  for (const row of rows) {
+    const above = out[out.length - 1];
+    if (above && row[0] === "") above.forEach((cell, c) => (above[c] = [cell, row[c]].filter(Boolean).join(" ")));
+    else out.push([...row]);
+  }
+  return out;
 }
 
 // Splits lines into tables and ordinary lines, in order. Ordinary lines keep
@@ -118,7 +134,7 @@ function segment(text: string): Segment[] {
     if (columns >= 2) {
       let end = i + 1;
       while (end < lines.length && cellsOf(lines[end]).length === columns) end++;
-      const rows = lines.slice(i, end).map(cellsOf);
+      const rows = joinContinuations(lines.slice(i, end).map(cellsOf));
       if (rows.length >= MIN_TABLE_ROWS && !wrapsText(rows)) {
         out.push(toTable(rows));
         i = end;
