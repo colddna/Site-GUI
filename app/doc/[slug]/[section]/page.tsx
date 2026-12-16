@@ -28,9 +28,13 @@ export default async function SectionPage({ params }: PageProps<"/doc/[slug]/[se
   const href = (s: Section) => `/doc/${slug}/${s.id}`;
 
   return (
-    <article className="mx-auto max-w-3xl px-8 pb-16">
-      {/* Where you are: document › article › section */}
-      <nav aria-label="Breadcrumb" className="text-sm text-zinc-500">
+    // "min-h-full flex flex-col": the article is always at least as tall as
+    // the reading area, so the spacer below can push the bottom bar down to
+    // the bottom of the window even when the text is short.
+    <article className="mx-auto flex min-h-full max-w-3xl flex-col px-8">
+      {/* Where you are: document › article › section. This line and the
+          heading under it are centered; the body text below stays left-aligned. */}
+      <nav aria-label="Breadcrumb" className="text-center text-sm text-zinc-500">
         <Link href={`/doc/${slug}`} className="hover:underline">
           {doc.title}
         </Link>
@@ -44,7 +48,7 @@ export default async function SectionPage({ params }: PageProps<"/doc/[slug]/[se
         )}
       </nav>
 
-      <h1 className="mt-2 text-3xl font-semibold leading-tight">
+      <h1 className="mt-2 text-center text-3xl font-semibold leading-tight">
         {section.label && <span className="block text-base font-medium text-zinc-500">{section.label}</span>}
         {section.title}
       </h1>
@@ -67,11 +71,19 @@ export default async function SectionPage({ params }: PageProps<"/doc/[slug]/[se
         </section>
       ))}
 
+      {/* Spacer: grows to fill any empty space on a short page, pushing the
+          bar to the bottom. On a long page it's just a 3rem gap. */}
+      <div aria-hidden className="min-h-12 flex-1" />
+
       {/* Three columns: Previous on the left, where this part starts in the
-          printed contract in the middle, Next on the right. */}
+          printed contract in the middle, Next on the right.
+          "sticky bottom-0" keeps it at the bottom of the reading area while
+          the text scrolls behind it; the solid background keeps the text from
+          showing through. Together with the spacer, the bar is at the bottom
+          of the window on every page, short or long. */}
       <nav
         aria-label="Previous and next"
-        className="mt-12 grid grid-cols-[1fr_auto_1fr] items-start gap-6 border-t border-zinc-200 pt-6 text-sm dark:border-zinc-800"
+        className="sticky bottom-0 grid grid-cols-[1fr_auto_1fr] items-start gap-6 border-t border-zinc-200 bg-background py-4 text-sm dark:border-zinc-800"
       >
         <div>
           {prev && (
