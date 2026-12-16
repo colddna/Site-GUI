@@ -1,5 +1,6 @@
-// Turns a block of text pulled from a PDF into paragraphs, list items and
-// subheadings. Used by components/reader/SectionText.tsx to display them.
+// Turns a block of text pulled from a PDF into paragraphs, list items,
+// subheadings and tables. Used by components/reader/SectionText.tsx to
+// display them.
 //
 // Text from a PDF comes out one printed line at a time, so a paragraph arrives
 // as several lines cut wherever the page edge was. This joins the lines of
@@ -11,7 +12,9 @@
 //  - the line before it ended with "." or ":" and stopped a little short of
 //    the page edge (under 95 characters), like the end of a list item.
 
-export type Block = { kind: "paragraph" | "item" | "heading"; text: string };
+export type TextBlock = { kind: "paragraph" | "item" | "heading"; text: string };
+export type TableBlock = { kind: "table"; header: string[] | null; rows: string[][] };
+export type Block = TextBlock | TableBlock;
 
 export const LIST_MARKER = /^(•|[a-zA-Z]\.|\d+(\.\d+)*\.|\([a-zA-Z0-9]+\))\s/;
 const SHORT_LINE = 80;
@@ -61,6 +64,7 @@ const LONG_PARAGRAPH = 80;
 
 function looksLikeHeading(p: string): boolean {
   if (p.length >= HEADING_MAX || LIST_MARKER.test(p) || /[.,;]$/.test(p)) return false;
+  if (p.includes("\t")) return false; // column labels, like "MONTHS WORKED   HOURS"
   const words = p.replace(/:$/, "").match(/[\p{L}'’]+/gu) ?? [];
   const first = words[0];
   if (!first || !/^\p{Lu}/u.test(first)) return false;
@@ -69,20 +73,139 @@ function looksLikeHeading(p: string): boolean {
   return allCaps || titleCase;
 }
 
+// --- Tables --------------------------------------------------------------
+//
+// lib/pdf-text.ts writes a tab wherever a line has a wide gap, i.e. between
+// table columns. Here, MIN_TABLE_ROWS or more lines in a row with the same
+// number of columns become a table: the salary schedules in Exhibit B, the
+// vacation table in Article 20, the two-column holiday list in Article 19.
+// A lone tabbed line, like "6% increase   Effective 1/1/24", is just text.
+//
+// Not a table: a run where some cell starts with a lowercase letter. That
+// means sentences wrapping inside cells (the question-and-answer grid in
+// Exhibit C), which reads better as ordinary text.
+//
+// The first row is the header when it reads like column names:
+//  - its first cell is a word while the other rows start with numbers
+//    ("Range" over 11, 12, 13...), or
+//  - none of its cells are numbers while the other rows have some
+//    ("Position | Range" over "Athletic Trainer | 1").
+
+const MIN_TABLE_ROWS = 3;
+const NUMBER = /^[$]?[\d,.]+%?$|^\d+\s*[-–]\s*\d+$/; // 3057, $78,579, 17.65, 50%, 0-5
+
+const cellsOf = (line: string) => line.split("\t").map((c) => c.trim());
+export const isNum = (c: string) => NUMBER.test(c); // also used by components/reader/DataTable.tsx
+const wrapsText = (rows: string[][]) => rows.some((r) => r.some((c) => /^\p{Ll}/u.test(c)));
+
+function toTable(rows: string[][]): TableBlock {
+  const [first, ...rest] = rows;
+  const restStartWithNumbers = rest.every((r) => isNum(r[0]));
+  const restHaveNumbers = rest.some((r) => r.some(isNum));
+  const isHeader = (!isNum(first[0]) && restStartWithNumbers) || (!first.some(isNum) && restHaveNumbers);
+  return isHeader ? { kind: "table", header: first, rows: rest } : { kind: "table", header: null, rows };
+}
+
+// Splits lines into tables and ordinary lines, in order. Ordinary lines keep
+// their tabs here; callers decide what to do with them.
+type Segment = TableBlock | { kind: "line"; text: string };
+
+function segment(text: string): Segment[] {
+  const lines = text.split("\n");
+  const out: Segment[] = [];
+  for (let i = 0; i < lines.length; ) {
+    const columns = cellsOf(lines[i]).length;
+    if (columns >= 2) {
+      let end = i + 1;
+      while (end < lines.length && cellsOf(lines[end]).length === columns) end++;
+      const rows = lines.slice(i, end).map(cellsOf);
+      if (rows.length >= MIN_TABLE_ROWS && !wrapsText(rows)) {
+        out.push(toTable(rows));
+        i = end;
+        continue;
+      }
+    }
+    out.push({ kind: "line", text: lines[i] });
+    i++;
+  }
+  return out;
+}
+
+// Used by lib/pdf-text.ts to decide, page by page, whether reading the page by
+// position gives clean tables. True when the page has at least one table and
+// almost every tabbed line belongs to one (a couple of stray ones, like
+// "6% increase   Effective 1/1/24" above a schedule, are fine).
+const MAX_STRAY_TABBED_LINES = 2;
+
+export function hasCleanTables(text: string): boolean {
+  const parts = segment(text);
+  const tables = parts.filter((p) => p.kind === "table").length;
+  const stray = parts.filter((p) => p.kind === "line" && p.text.includes("\t")).length;
+  return tables > 0 && stray <= MAX_STRAY_TABBED_LINES;
+}
+
+// Tables plus paragraphs: ordinary lines are joined into paragraphs. Tabs
+// left in them (column gaps that weren't part of a table) are kept for now so
+// toBlocks can tell such lines aren't headings, then turned into spaces.
+function paragraphsAndTables(text: string): (string | TableBlock)[] {
+  const out: (string | TableBlock)[] = [];
+  let plain: string[] = [];
+  const flush = () => {
+    out.push(...toParagraphs(plain.join("\n")));
+    plain = [];
+  };
+  for (const part of segment(text)) {
+    if (part.kind === "table") {
+      flush();
+      out.push(part);
+    } else {
+      plain.push(part.text);
+    }
+  }
+  flush();
+  return out;
+}
+
+// Table titles: a heading-looking line of 3+ words with a table coming up
+// within TITLE_LOOKAHEAD steps, with only short lines between, is a heading
+// too. That makes "Classified Monthly Salary Schedule 2023-24" bold even
+// though "6% increase   Effective 1/1/24" sits between it and its table. The
+// 3-word minimum keeps one-word labels like "Step" plain.
+const TITLE_LOOKAHEAD = 3;
+
+function tableComesUp(units: (string | TableBlock)[], i: number): boolean {
+  for (let k = i + 1; k <= i + TITLE_LOOKAHEAD && k < units.length; k++) {
+    const u = units[k];
+    if (typeof u !== "string") return true;
+    if (u.length >= LONG_PARAGRAPH) return false;
+  }
+  return false;
+}
+
+const wordCount = (p: string) => (p.match(/[\p{L}]+/gu) ?? []).length;
+
 export function toBlocks(text: string): Block[] {
-  const paragraphs = toParagraphs(text);
+  const units = paragraphsAndTables(text);
   const blocks: Block[] = [];
 
-  paragraphs.forEach((p, i) => {
-    const next = paragraphs[i + 1];
+  units.forEach((p, i) => {
+    if (typeof p !== "string") {
+      blocks.push(p); // a table
+      return;
+    }
+    const next = units[i + 1];
     const prev = blocks[blocks.length - 1];
-    const followedByContent = next !== undefined && (next.length >= LONG_PARAGRAPH || LIST_MARKER.test(next));
+    // A table counts as content a heading can introduce.
+    const followedByContent =
+      next !== undefined && (typeof next !== "string" || next.length >= LONG_PARAGRAPH || LIST_MARKER.test(next));
     const prevIsShortLine = prev && prev.kind === "paragraph" && prev.text.length < LONG_PARAGRAPH;
 
-    if (looksLikeHeading(p) && followedByContent && !prevIsShortLine) {
+    const isTableTitle = wordCount(p) >= 3 && tableComesUp(units, i);
+
+    if (looksLikeHeading(p) && ((followedByContent && !prevIsShortLine) || isTableTitle)) {
       blocks.push({ kind: "heading", text: p.replace(/:$/, "") });
     } else {
-      blocks.push({ kind: LIST_MARKER.test(p) ? "item" : "paragraph", text: p });
+      blocks.push({ kind: LIST_MARKER.test(p) ? "item" : "paragraph", text: p.replace(/\t/g, " ") });
     }
   });
   return blocks;

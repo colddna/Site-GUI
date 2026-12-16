@@ -8,13 +8,14 @@
 // sidebar. A file in a subfolder shows under that folder's name.
 //
 // Supported files: .md and .txt (read as text) and .pdf (text pulled out page
-// by page with unpdf). This runs on the server only (it uses Node's fs).
+// by page in reading order; see lib/pdf-text.ts). This runs on the server
+// only (it uses Node's fs).
 // Phase 2 of the build plan replaces it with SQLite, but the functions below
 // keep the same shape, so the sidebar and reader won't need to change.
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { extractText, getDocumentProxy } from "unpdf";
+import { extractPdfPages } from "./pdf-text";
 import { buildOutline, toNodes, type OutlineNode, type Section } from "./outline";
 
 const CONTENT_DIR = path.join(process.cwd(), "content");
@@ -67,11 +68,7 @@ function titleOf(fileName: string, type: DocType, firstPage: string): string {
 
 async function readPages(filePath: string, type: DocType): Promise<string[]> {
   if (type !== "pdf") return [await fs.readFile(filePath, "utf8")];
-  const data = new Uint8Array(await fs.readFile(filePath));
-  // verbosity 0 hides harmless font warnings pdf.js prints to the console.
-  const pdf = await getDocumentProxy(data, { verbosity: 0 });
-  const { text } = await extractText(pdf, { mergePages: false });
-  return text;
+  return extractPdfPages(new Uint8Array(await fs.readFile(filePath)));
 }
 
 // Pulling text out of a 46-page PDF takes a moment, and the sidebar asks for
